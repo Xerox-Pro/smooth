@@ -417,7 +417,16 @@ impl Overlay {
                 }
                 (Some(_), None) => {
                     let s = slot.take().unwrap();
-                    s.glass.pop_out(motion.popover().mul_f32(0.8))?;
+                    let dest = match &s.what {
+                        What::Widget(i) => Some(*i),
+                        What::Settings(_) | What::Welcome(_) | What::Weather => Some(Island::Pill),
+                        w => panel_owner(w),
+                    };
+                    if let Some((_, r)) = dest.and_then(|id| places.iter().find(|(i, _)| *i == id)) {
+                        s.glass.absorb(px(*r, self.scale).center_point(), motion.popover().mul_f32(1.85))?;
+                    } else {
+                        s.glass.pop_out(motion.popover().mul_f32(0.8))?;
+                    }
                     self.leaving.push((s, None));
                 }
                 (None, None) => {}
@@ -437,6 +446,35 @@ impl Overlay {
         let (w, h) = views::widgets::PREVIEW;
         let r = rect(x - c.grip.0, y - c.grip.1, w, h);
         (r.right() > 0.0 && r.x < self.ctx.w && r.bottom() > 0.0 && r.y < self.ctx.h).then_some(r)
+    }
+    // The window has already gone. Keep only its last bounds, never its pixels.
+    pub fn absorb_window(&mut self, st: &State, source: Rect, id: &str, motion: Motion) -> Result<()> {
+        let time = motion.popover().mul_f32(1.85);
+        if time.is_zero() || self.side != Side::Here || self.fading_drags.len() >= 3 {
+            return Ok(());
+        }
+        let Some((_, apps)) = self.bar.iter().find(|(i, _)| *i == Island::Apps) else { return Ok(()) };
+        let tasks = st.tasks_on(self.m.id);
+        let Some(index) = tasks.iter().take(self.ctx.apps).position(|t| t.id == id) else { return Ok(()) };
+        let x = apps.rect.x + 5.0 + views::bar::SLOT * (index as f32 + 1.5);
+        let to = (x * self.scale, apps.rect.cy() * self.scale);
+        let size = (self.m.w as f32, self.m.h as f32);
+        let left = (source.x - self.m.x as f32).max(0.0);
+        let top = (source.y - self.m.y as f32).max(0.0);
+        let r = rect(left, top, (source.right() - self.m.x as f32).min(size.0) - left, (source.bottom() - self.m.y as f32).min(size.1) - top);
+        if r.w < 48.0 || r.h < 40.0 {
+            return Ok(());
+        }
+        let body = self.gfx.compositor.CreateContainerVisual()?;
+        for (line, color) in [(0.0, st.pal.accent.alpha(0.12)), (1.6 * self.scale, st.pal.accent.alpha(0.68))] {
+            let f = Frame::new(&self.gfx, size, line, color)?;
+            f.go(r, 22.0 * self.scale, None, Duration::ZERO)?;
+            body.Children()?.InsertAtTop(&f.visual)?;
+        }
+        smooth_compose::glass::drain(&body, r, to, time)?;
+        self.panels.Children()?.InsertAtBottom(&body)?;
+        self.fading_drags.push((body, Instant::now() + time));
+        Ok(())
     }
     pub fn concerns(&self, c: &Cargo) -> bool {
         c.to.is_some_and(|l| l.monitor == self.m.id) || self.card(c).is_some()

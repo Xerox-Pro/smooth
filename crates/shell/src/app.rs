@@ -158,6 +158,7 @@ pub struct App {
     timers: Vec<(Tick, Instant)>,
     pub unsaved: Unsaved,
     lister: wins::Lister,
+    bounds: HashMap<isize, Rect>,
     walls: HashMap<isize, Rc<Bitmap>>,
     /// How full each limit was at the last look: account, limit, length.
     used_up: HashMap<(String, String, i64), f32>,
@@ -271,6 +272,7 @@ impl App {
             timers: vec![],
             unsaved: Unsaved::default(),
             lister: wins::Lister::default(),
+            bounds: HashMap::new(),
             walls: HashMap::new(),
             used_up: HashMap::new(),
             agents_at: None,
@@ -925,6 +927,11 @@ impl App {
             }
             Msg::Notes(e) => self.notes(e),
             Msg::Tray(e) => self.tray(e),
+            Msg::Windows(wins::Change::Destroyed(h)) => {
+                if st.owner.contains_key(&h) {
+                    self.after(Tick::Windows, 0);
+                }
+            }
             Msg::Windows(wins::Change::List) => self.after(Tick::Windows, 40),
             Msg::Windows(wins::Change::Foreground) => self.tray_foreground(false),
             Msg::Windows(wins::Change::Moved) => self.after(Tick::Look, 60),
@@ -1308,6 +1315,26 @@ impl App {
                 }
             });
             owner.insert(w.hwnd, id);
+        }
+        if !self.motion.reduced && !self.game && self.visible {
+            for old in st.wins.iter().filter(|w| !w.minimized) {
+                let closed = !owner.contains_key(&old.hwnd) && !wins::exists(old.hwnd);
+                let minimized = list.iter().any(|w| w.hwnd == old.hwnd && w.minimized);
+                if !closed && !minimized {
+                    continue;
+                }
+                if let (Some(r), Some(id), Some(screen)) = (self.bounds.get(&old.hwnd), st.owner.get(&old.hwnd), self.screens.iter_mut().find(|s| s.m.id == old.monitor)) {
+                    let _ = screen.absorb_window(st, *r, id, self.motion);
+                }
+            }
+        }
+        self.bounds.clear();
+        if !self.motion.reduced {
+            for w in list.iter().filter(|w| !w.minimized) {
+                if let Some(r) = wins::bounds(w.hwnd) {
+                    self.bounds.insert(w.hwnd, r);
+                }
+            }
         }
         let pairs: Vec<(isize, String)> = list.iter().map(|w| (w.hwnd, owner[&w.hwnd].clone())).collect();
         let pins = st.pins().to_vec();

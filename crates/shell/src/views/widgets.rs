@@ -30,7 +30,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             Island::Memory | Island::Cpu => (340.0, PAD * 2.0 + 30.0 + 92.0 + 34.0 + TOP as f32 * 38.0),
             Island::Network => (340.0, PAD * 2.0 + 30.0 + 150.0 + 66.0),
             Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
-            Island::Input => (320.0, 202.0 + st.profiles.len() as f32 * 40.0),
+            Island::Input => (203.0 + if st.profiles.is_empty() { 0.0 } else { 15.0 + st.profiles.len() as f32 * 44.0 }, 66.0),
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(620.0)),
             Island::Github => (400.0, 260.0),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
@@ -132,19 +132,42 @@ pub fn draw(ui: &mut Ui, w: &What) {
             ui.button(a.cut_top(34.0), None, tr("Free up space"), Kind::Normal, Act::Url("ms-settings:storagesense".into()));
         }
         Island::Input => {
-            title(ui, &mut a, tr("Input method"), &st.engine);
-            let mut line = a.cut_top(36.0);
-            let left = line.cut_left(line.w * 0.5);
-            let kind = |yes| if yes { Kind::Primary } else { Kind::Normal };
-            ui.button(left.inset(2.0, 0.0), None, tr("あ  Hiragana"), kind(st.ime == "あ"), Act::InputMode(true));
-            ui.button(line.inset(2.0, 0.0), None, tr("A  Alphanumeric"), kind(st.ime == "A"), Act::InputMode(false));
-            a.cut_top(8.0);
-            for (i, p) in st.profiles.iter().enumerate() {
-                ui.button(a.cut_top(40.0).inset(2.0, 3.0), None, &p.name, kind(st.engine == p.name), Act::InputProfile(i));
+            let area = ui.p.area();
+            let mut row = area.inset(10.0, 10.0);
+            let tile = |ui: &Ui, r: Rect, on: bool| {
+                let q = r.inset(2.0, 1.0);
+                if on {
+                    ui.p.fill(q, 14.0, c.accent.alpha(0.25));
+                    ui.p.stroke(q, 14.0, 1.0, c.accent.alpha(0.65));
+                    ui.p.fill(rect(q.cx() - 6.0, q.bottom() - 5.0, 12.0, 2.4), 1.2, c.accent);
+                }
+            };
+            let divider = |ui: &Ui, r: Rect| ui.p.fill(r.center(1.0, 24.0), 0.5, c.dim.alpha(0.27));
+            for (symbol, label, kana) in [("あ", tr("あ  Hiragana"), true), ("A", tr("A  Alphanumeric"), false)] {
+                let r = row.cut_left(44.0);
+                tile(ui, r, st.ime == symbol);
+                ui.center(symbol, r, 18.0, 600, c.text);
+                ui.spot(r, label, 14.0, Act::InputMode(kana)).tip = Some(label.into());
             }
-            a.cut_top(8.0);
-            ui.button(a.cut_top(34.0), None, tr("Microsoft IME user dictionary"), Kind::Normal, Act::Dictionary);
-            ui.button(a.cut_top(36.0), None, tr("Language and region"), Kind::Quiet, Act::Url("ms-settings:regionlanguage".into()));
+            if !st.profiles.is_empty() {
+                divider(ui, row.cut_left(15.0));
+            }
+            for (i, p) in st.profiles.iter().enumerate() {
+                let r = row.cut_left(44.0);
+                tile(ui, r, st.engine == p.name);
+                if let Some(b) = st.icon(&p.icon) {
+                    ui.p.image(&b, r.center(23.0, 23.0), 5.0, 1.0);
+                } else {
+                    ui.p.icon(g::KEYBOARD, r, 18.0, c.text);
+                }
+                ui.spot(r, &p.name, 14.0, Act::InputProfile(i)).tip = Some(p.name.clone());
+            }
+            divider(ui, row.cut_left(15.0));
+            for (glyph, label, act) in [(g::BOOK, tr("Microsoft IME user dictionary"), Act::Dictionary), (g::SETTINGS, tr("Language and region"), Act::Url("ms-settings:regionlanguage".into()))] {
+                let r = row.cut_left(40.0);
+                ui.p.icon(glyph, r, 17.0, c.text);
+                ui.spot(r, label, 14.0, act).tip = Some(label.into());
+            }
         }
         Island::Ai => limits(ui, a),
         Island::Github => github(ui, a),

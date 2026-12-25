@@ -412,6 +412,16 @@ impl Glass {
         fade(&self.root, Some(0.0), 1.0, time, Duration::ZERO)?;
         zoom(&self.root, Some(0.93), 1.0, time)
     }
+    pub fn absorb(&self, to: (f32, f32), time: Duration) -> Result<()> {
+        if time.is_zero() || !self.visible() {
+            return self.hide();
+        }
+        let r = self.shape(Instant::now()).rect;
+        drain(&self.root, r, to, time)?;
+        self.visible.set(false);
+        self.fade_until.set(Some(Instant::now() + time));
+        Ok(())
+    }
     pub fn pop_out(&self, time: Duration) -> Result<()> {
         if time.is_zero() || !self.visible() {
             return self.hide();
@@ -432,6 +442,38 @@ impl Glass {
             other => Ok(other),
         }
     }
+}
+
+/// Pull the near edge first, thin out into a neck, then spread briefly at contact.
+/// Coordinates are physical pixels in the parent overlay.
+pub fn drain(root: &ContainerVisual, r: Rect, to: (f32, f32), time: Duration) -> Result<()> {
+    let c = root.Compositor()?;
+    root.SetCenterPoint(Vector3 { X: r.cx(), Y: r.cy(), Z: 0.0 })?;
+    let dx = to.0 - r.cx();
+    let dy = to.1 - r.cy();
+    let w = r.w.max(1.0);
+    let h = r.h.max(1.0);
+    let neck = (19.0 / w).min(0.25);
+    let drop = (16.0 / h).min(0.4);
+    let stretch = (dy.abs() / h).min(1.4);
+    let frames = [
+        (0.0, [1.0, 1.0, 0.0, 0.0, 1.0]),
+        (0.16, [0.94, 1.0 + 0.05 * stretch, dx * 0.035, dy * 0.045, 1.0]),
+        (0.40, [0.57, 0.81 + 0.16 * stretch, dx * 0.30, dy * 0.28, 0.94]),
+        (0.65, [0.16, 0.38 + 0.14 * stretch, dx * 0.78, dy * 0.69, 0.83]),
+        (0.81, [neck, drop * 1.9, dx * 0.96, dy * 0.93, 0.65]),
+        (0.91, [neck * 1.6, drop * 0.68, dx, dy, 0.42]),
+        (1.0, [neck * 0.7, drop * 0.35, dx, dy, 0.0]),
+    ];
+    for (i, key) in [h!("Scale.X"), h!("Scale.Y"), h!("Offset.X"), h!("Offset.Y"), h!("Opacity")].iter().enumerate() {
+        let a = c.CreateScalarKeyFrameAnimation()?;
+        for (t, values) in &frames {
+            a.InsertKeyFrame(*t, values[i])?;
+        }
+        a.SetDuration(span(time))?;
+        root.StartAnimation(key, &a)?;
+    }
+    Ok(())
 }
 
 /// Run one number on a spring in the compositor, starting from where it is and how fast it moves.
