@@ -379,8 +379,14 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 ui.center(st.ime, chip, 14.0, 600, c.text);
             });
             f.gap(6.0);
-            let short = crate::ime::short(&st.engine);
-            f.add(56.0, |ui, r| ui.center(short, r, 12.0, 600, c.text));
+            f.add(20.0, |ui, r| {
+                let icon = st.profiles.iter().find(|p| p.name == st.engine).and_then(|p| st.icon(&p.icon));
+                if let Some(b) = icon {
+                    ui.p.image_fit(&b, r.center(18.0, 18.0), 1.0);
+                } else {
+                    ui.p.icon(g::KEYBOARD, r, 16.0, c.text);
+                }
+            });
             f.gap(9.0);
         }
         Island::Ai => {

@@ -14,6 +14,23 @@ pub const BIG: &str = "big:";
 
 /// Slow; runs on a worker thread.
 pub fn load(key: &str) -> Option<Pixels> {
+    if let Some(profile) = key.strip_prefix("ime-icon:") {
+        use smooth_platform::util::{reg_text, reg_u32};
+        use windows::core::HSTRING;
+        use windows::Win32::System::Registry::HKEY_LOCAL_MACHINE;
+        use windows::Win32::UI::Shell::SHDefExtractIconW;
+        use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, HICON};
+        let path = format!(r"SOFTWARE\Microsoft\CTF\TIP\{profile}");
+        let file = reg_text(HKEY_LOCAL_MACHINE, &path, "IconFile")?;
+        let index = reg_u32(HKEY_LOCAL_MACHINE, &path, "IconIndex").unwrap_or_default() as i32;
+        let mut handle = HICON::default();
+        unsafe {
+            SHDefExtractIconW(&HSTRING::from(file), index, 0, Some(&mut handle), None, 32).ok().ok()?;
+            let result = image::from_hicon(handle);
+            let _ = DestroyIcon(handle);
+            return result;
+        }
+    }
     if let Some(p) = key.strip_prefix("preview:") {
         return apps::preview(p, 256);
     }

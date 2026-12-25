@@ -97,6 +97,7 @@ use windows::Win32::UI::TextServices::*;
 
 pub struct Profile {
     pub name: String,
+    pub icon: String,
     clsid: GUID,
     id: GUID,
 }
@@ -122,7 +123,8 @@ pub fn profiles() -> Vec<Profile> {
                 continue;
             }
             let Ok(name) = names.GetLanguageProfileDescription(&p.clsid, p.langid, &p.guidProfile) else { continue };
-            list.push(Profile { name: name.to_string(), clsid: p.clsid, id: p.guidProfile });
+            let icon = format!(r"ime-icon:{{{:?}}}\LanguageProfile\0x00000411\{{{:?}}}", p.clsid, p.guidProfile);
+            list.push(Profile { icon, name: name.to_string(), clsid: p.clsid, id: p.guidProfile });
         }
     }
     list
@@ -142,16 +144,6 @@ pub fn active(profiles: &[Profile]) -> Option<String> {
         return Some("EN".into());
     }
     Some(profiles.iter().find(|x| x.id == p.guidProfile && x.clsid == p.clsid).map_or("IME", |x| x.name.as_str()).into())
-}
-
-pub fn short(name: &str) -> &str {
-    if name.contains("Copilot") {
-        "Copilot"
-    } else if name.contains("Microsoft") {
-        "MS IME"
-    } else {
-        name
-    }
 }
 
 pub fn dictionary() -> bool {
