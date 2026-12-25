@@ -1,3 +1,20 @@
+## Smooth 日本語拡張版
+
+[Windows x64 版を入手](https://github.com/Xerox-Pro/smooth/releases/latest/download/smooth.exe) · [本家](https://github.com/fursonek/smooth) · [ガラス表現の参考](https://github.com/bilalgursen/liquid-glass)
+
+- 初回は `smooth.exe --try` でタスクバーを残したまま試せます。日本語環境では自動で日本語になります。手動では Settings → General → Language → 日本語を選んでください。
+- 「設定 → 一般 → ログオン時に自動起動」をオンにします。初回描画をウィンドウ一覧や連携設定の読み込みより先に行います。起動時刻は Windows のスタートアップ制御にも左右されます。
+- AI 使用量の右側には、あ（ひらがな）、A（英数字）、ア／ｱ（カタカナ）、–（判定不可）を表示します。文字入力の内容は取得しません。AI 使用量と Codex を有効にしてください。
+- 「外観 → 背景 → 壁紙」でぼかしのない屈折表現を使えます。ライブでは OS の背景効果が残ります。読みづらい場合は色の濃さを上げてください。
+
+### 更新方法
+
+本家の安定版で更新を通知します。「今すぐ更新」は同じ番号の拡張版（jp-vX.Y.Z）だけを取得し、サイズ、SHA-256、起動時のバージョンを確認します。本家の exe で直接上書きすると拡張は外れます。
+
+GitHub Actions が6時間ごとに本家の最新タグを確認し、main と統合したソースをテスト・ビルドして専用タグに公開します。競合や失敗時は現行版を維持します。[実行状況・手動再実行](https://github.com/Xerox-Pro/smooth/actions/workflows/japanese.yml)。以下は本家の説明です。
+
+---
+
 <p align="center"><img src="docs/images/banner.webp" width="100%" alt="The bar over three wallpapers: its glass takes their colours while the pill shows music, a message and the volume"></p>
 <h1 align="center">Smooth</h1>
 <p align="center">A shell for Windows 11: a floating bar of glass islands, and one pill that grows into whatever you need.</p>
@@ -100,7 +117,7 @@ Replacing a part of the system is only acceptable if it can never leave you with
 
 ## Getting it
 
-Download `smooth.exe` from the [latest release](https://github.com/fursonek/smooth/releases/latest). It is one file:
+Download `smooth.exe` from the [latest release](https://github.com/Xerox-Pro/smooth/releases/latest). It is one file:
 
 ```
 smooth.exe --try        beside the Windows taskbar, no keys taken

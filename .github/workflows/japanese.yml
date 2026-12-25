@@ -1,0 +1,79 @@
+name: Japanese releases
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */6 * * *'
+permissions:
+  contents: read
+concurrency: smooth-jp
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.latest.outputs.tag }}
+    steps:
+      - id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api repos/fursonek/smooth/releases/latest --jq .tag_name)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          if ! gh release view "jp-$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          fi
+  build:
+    needs: discover
+    if: needs.discover.outputs.tag != ''
+    runs-on: windows-latest
+    env:
+      TAG: ${{ needs.discover.outputs.tag }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Merge upstream stable source without changing main
+        run: |
+          git config user.name "Smooth JP"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch --no-tags https://github.com/fursonek/smooth.git "refs/tags/$TAG"
+          git switch -c paired
+          git merge --no-edit FETCH_HEAD
+          grep -Fx "version = \"${TAG#v}\"" Cargo.toml
+          grep -F 'jp-v{}' crates/shell/src/update.rs
+          grep -F 'st.ime' crates/shell/src/views/bar.rs
+          grep -F 'self.lens' crates/compose/src/glass.rs
+          git bundle create paired.bundle refs/heads/paired
+      - run: rustup update stable --no-self-update && rustup default stable
+      - run: cargo test --locked --workspace
+      - run: cargo build --locked --release -p smooth-shell
+      - run: |
+          test "$(target/release/smooth.exe --version | tr -d '\r')" = "Smooth ${TAG#v}"
+          cp target/release/smooth.exe smooth.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paired
+          path: |
+            paired.bundle
+            smooth.exe
+  publish:
+    needs: [discover, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: paired
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.discover.outputs.tag }}
+        run: |
+          git fetch --no-tags ./paired.bundle refs/heads/paired
+          git tag "jp-$TAG" FETCH_HEAD
+          git push origin "refs/tags/jp-$TAG"
+          gh release create "jp-$TAG" smooth.exe --verify-tag --title "Smooth 日本語版 $TAG" --notes "本家 $TAG 対応。日本語 UI、入力モード表示、ガラス表示と起動処理の改善を含みます。"

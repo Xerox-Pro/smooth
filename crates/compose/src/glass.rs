@@ -148,7 +148,7 @@ impl Glass {
         // Approximate the curved edge with nested, progressively weaker magnification.
         // Clip the container in screen coordinates so the sampling transform never moves the rim.
         let mut lens = Vec::new();
-        for (d, zoom) in [(2, 1.135), (5, 1.075), (9, 1.035)] {
+        for (d, zoom) in [(2, 1.025), (5, 1.005)] {
             let band = c.CreateContainerVisual()?;
             let clip = c.CreateRoundedRectangleGeometry()?;
             clip.StartAnimation(h!("Offset"), &expr(&HSTRING::from(format!("Vector2(g.px - g.w * g.ax + {d}, g.py - g.h * g.ay + {d})")))?)?;
@@ -238,7 +238,7 @@ impl Glass {
                 if let Ok(behind) = c.CreateHostBackdropBrush() {
                     // Raw blur washes colours out; put some life back.
                     let src = CompositionEffectSourceParameter::Create(h!("behind"))?;
-                    let fx = Effect::saturation(src.cast::<IGraphicsEffectSource>()?, if p.dark { 1.55 } else { 1.35 });
+                    let fx = Effect::saturation(src.cast::<IGraphicsEffectSource>()?, if p.dark { 1.12 } else { 1.06 });
                     let brush = c.CreateEffectFactory(&fx)?.CreateBrush()?;
                     brush.SetSourceParameter(h!("behind"), &behind)?;
                     self.backdrop.SetBrush(&brush)?;
@@ -267,7 +267,7 @@ impl Glass {
             self.backdrop.SetOffset(Vector3::default())?;
             self.backdrop.SetSize(self.rim.Size()?)?;
             self.backdrop.StartAnimation(h!("CenterPoint"), &expr(h!("Vector3(g.px + g.w * (0.5 - g.ax), g.py + g.h * (0.5 - g.ay), 0)"))?)?;
-            self.backdrop.SetScale(Vector3 { X: 1.16, Y: 1.22, Z: 1.0 })?;
+            self.backdrop.SetScale(Vector3 { X: 1.045, Y: 1.055, Z: 1.0 })?;
         } else {
             self.backdrop.StopAnimation(h!("CenterPoint"))?;
             self.backdrop.SetScale(Vector3 { X: 1.0, Y: 1.0, Z: 1.0 })?;
@@ -277,15 +277,15 @@ impl Glass {
         let tint = c.CreateLinearGradientBrush()?;
         tint.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
         tint.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
-        tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(p.tint.0.alpha(p.tint.0.a * 0.65)))?)?;
-        tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.tint.1.alpha(p.tint.1.a * 0.61)))?)?;
+        tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(p.tint.0.alpha(p.tint.0.a * 0.82)))?)?;
+        tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.tint.1.alpha(p.tint.1.a * 0.77)))?)?;
         self.tint.SetBrush(&tint)?;
 
         let rim = c.CreateLinearGradientBrush()?;
         rim.SetStartPoint(Vector2 { X: 0.25, Y: 0.0 })?;
         rim.SetEndPoint(Vector2 { X: 0.75, Y: 1.0 })?;
         rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(p.rim))?)?;
-        for (at, a) in [(0.08, 0.86), (0.32, 0.13), (0.64, 0.07), (0.92, 0.68)] {
+        for (at, a) in [(0.08, 0.38), (0.32, 0.08), (0.64, 0.04), (0.92, 0.23)] {
             rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(at, ui_color(Color::WHITE.alpha(a)))?)?;
         }
 

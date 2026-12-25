@@ -56,7 +56,7 @@ pub fn read(json: &str) -> Option<Release> {
 }
 pub const EXTENDED: &str = "Xerox-Pro/smooth";
 pub fn extended(json: &str, expected: Version) -> Option<Release> {
-    read_from(json, EXTENDED).filter(|r| r.version == expected && r.url == format!("https://github.com/{EXTENDED}/releases/download/v{expected}/smooth.exe"))
+    read_from(json, EXTENDED).filter(|r| r.version == expected && r.url == format!("https://github.com/{EXTENDED}/releases/download/jp-v{expected}/smooth.exe"))
 }
 fn read_from(json: &str, repo: &str) -> Option<Release> {
     let v: Value = serde_json::from_str(json).ok()?;
@@ -67,7 +67,7 @@ fn read_from(json: &str, repo: &str) -> Option<Release> {
     let file = v.get("assets")?.as_array()?.iter().find(|a| text(a, "name") == FILE)?;
     let digest = text(file, "digest").to_lowercase();
     let r = Release {
-        version: Version::parse(&text(&v, "tag_name"))?,
+        version: if repo == EXTENDED { Version::parse(text(&v, "tag_name").strip_prefix("jp-")?)? } else { Version::parse(&text(&v, "tag_name"))? },
         notes: notes(&text(&v, "body")),
         url: text(file, "browser_download_url"),
         api: text(file, "url"),
@@ -172,7 +172,7 @@ mod tests {
         });
         change(&mut v);
         let json = v.to_string();
-        let fork = json.replace(REPO, EXTENDED);
+        let fork = json.replace(REPO, EXTENDED).replace("v0.3.0", "jp-v0.3.0");
         if read(&json).is_some() {
             assert!(extended(&json, Version(0, 3, 0)).is_none());
             assert!(extended(&fork, Version(0, 3, 1)).is_none());

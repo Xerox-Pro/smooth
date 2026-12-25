@@ -315,9 +315,12 @@ impl App {
         a.tidy();
         a.look();
         a.build()?;
-        a.windows();
         a.dirty |= topic::ALL;
         a.take_over();
+        // Submit the initial frame before enumerating windows or reading integration files.
+        let _ = a.settle();
+        a.windows();
+        a.dirty |= topic::ALL;
         // Everything else arrives while the bar is already there.
         wins::watch(a.link.post(Msg::Windows));
         os::privacy::watch(a.link.post(Msg::InUse));
@@ -515,14 +518,15 @@ impl App {
     fn tick(&mut self, t: Tick) {
         match t {
             Tick::Ime => {
-                if self.st.cfg.ai.codex {
+                let active = self.st.cfg.ai.codex && self.st.cfg.bar.order.contains(&Island::Ai) && self.visible && !self.game;
+                if active {
                     let mode = crate::ime::current();
                     if self.st.ime != mode {
                         self.st.ime = mode;
                         self.dirty |= topic::LIMITS;
                     }
                 }
-                self.after(Tick::Ime, if self.st.cfg.ai.codex { 250 } else { 2000 });
+                self.after(Tick::Ime, if active { 250 } else { 2000 });
             }
             Tick::Minute => {
                 self.st.now = util::local_now();

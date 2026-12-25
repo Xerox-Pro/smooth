@@ -272,7 +272,7 @@ impl<'a, 'p> Ui<'a, 'p> {
     }
     fn lens(&self, r: Rect, q: f32) {
         let shine = Color::WHITE;
-        self.p.fill_gradient(r, q, &[(0.0, shine.alpha(0.32)), (0.22, shine.alpha(0.06)), (0.64, shine.alpha(0.0)), (0.91, shine.alpha(0.12)), (1.0, shine.alpha(0.29))], false);
+        self.p.fill_gradient(r, q, &[(0.0, shine.alpha(0.14)), (0.22, shine.alpha(0.025)), (0.64, shine.alpha(0.0)), (0.91, shine.alpha(0.04)), (1.0, shine.alpha(0.09))], false);
         self.p.stroke(r.inset(0.5, 0.5), q - 0.5, 1.0, self.c.rim);
     }
     fn draw_toggle(&self, r: Rect, pad: f32, on: bool) {
