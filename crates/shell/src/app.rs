@@ -330,7 +330,7 @@ impl App {
         a.wallpaper();
         a.power();
         let now = Instant::now();
-        for t in [Tick::Ime, Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
+        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
             a.at(t, now);
         }
         a.arrived();
@@ -468,6 +468,13 @@ impl App {
             _ => None,
         };
         let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Disk | Island::Network);
+        if self.ime_visible() {
+            if !self.waiting(Tick::Ime) {
+                self.after(Tick::Ime, 0);
+            }
+        } else {
+            self.cancel(Tick::Ime);
+        }
         let stats = widget.is_some_and(|i| measured(&i)) || bar && self.st.cfg.bar.order.iter().any(measured);
         if stats && !self.waiting(Tick::Stats) {
             // Real numbers as soon as possible: the processor's load needs two looks.
@@ -478,7 +485,7 @@ impl App {
                 } else if widget.is_some() {
                     1000
                 } else {
-                    2000
+                    3000
                 },
             );
         } else if !stats {
@@ -515,18 +522,20 @@ impl App {
         }
     }
 
+    fn ime_visible(&self) -> bool {
+        self.st.cfg.ai.codex && self.st.cfg.bar.order.contains(&Island::Ai) && self.visible && !self.game && self.screens.iter().any(|s| s.side == Side::Here)
+    }
     fn tick(&mut self, t: Tick) {
         match t {
             Tick::Ime => {
-                let active = self.st.cfg.ai.codex && self.st.cfg.bar.order.contains(&Island::Ai) && self.visible && !self.game;
-                if active {
+                if self.ime_visible() {
                     let mode = crate::ime::current();
                     if self.st.ime != mode {
                         self.st.ime = mode;
                         self.dirty |= topic::LIMITS;
                     }
+                    self.after(Tick::Ime, 350);
                 }
-                self.after(Tick::Ime, if active { 250 } else { 2000 });
             }
             Tick::Minute => {
                 self.st.now = util::local_now();

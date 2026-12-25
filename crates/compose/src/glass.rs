@@ -91,7 +91,7 @@ pub struct Glass {
     pub root: ContainerVisual,
     props: CompositionPropertySet,
     backdrop: SpriteVisual,
-    lens: Vec<SpriteVisual>,
+    lens: SpriteVisual,
     tint: SpriteVisual,
     shadow: SpriteVisual,
     rim: ShapeVisual,
@@ -145,10 +145,10 @@ impl Glass {
             v.StartAnimation(h!("Size"), &size)?;
             body.Children()?.InsertAtTop(v)?;
         }
-        // Approximate the curved edge with nested, progressively weaker magnification.
+        // Use one inner sample, keeping the magnified strip within four pixels of the rim.
         // Clip the container in screen coordinates so the sampling transform never moves the rim.
-        let mut lens = Vec::new();
-        for (d, zoom) in [(2, 1.025), (5, 1.005)] {
+        let lens = {
+            let (d, zoom) = (4, 1.005);
             let band = c.CreateContainerVisual()?;
             let clip = c.CreateRoundedRectangleGeometry()?;
             clip.StartAnimation(h!("Offset"), &expr(&HSTRING::from(format!("Vector2(g.px - g.w * g.ax + {d}, g.py - g.h * g.ay + {d})")))?)?;
@@ -162,8 +162,8 @@ impl Glass {
             sample.SetScale(Vector3 { X: zoom, Y: zoom, Z: 1.0 })?;
             band.Children()?.InsertAtTop(&sample)?;
             body.Children()?.InsertBelow(&band, &tint)?;
-            lens.push(sample);
-        }
+            sample
+        };
         let content = c.CreateContainerVisual()?;
         body.Children()?.InsertAtTop(&content)?;
         let above = c.CreateContainerVisual()?;
@@ -224,7 +224,8 @@ impl Glass {
 
     pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
         let c = &self.gfx.compositor;
-        for sample in &self.lens {
+        {
+            let sample = &self.lens;
             if let Backdrop::Wallpaper(b) = &s.backdrop {
                 sample.SetBrush(b)?;
                 sample.SetSize(self.rim.Size()?)?;
@@ -301,9 +302,7 @@ impl Glass {
     pub fn resize_overlay(&self, w: f32, h: f32) -> Result<()> {
         let s = Vector2 { X: w, Y: h };
         self.rim.SetSize(s)?;
-        for sample in &self.lens {
-            sample.SetSize(s)?;
-        }
+        self.lens.SetSize(s)?;
         self.content.Parent()?.cast::<Visual>()?.SetSize(s)
     }
 
