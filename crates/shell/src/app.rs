@@ -36,6 +36,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 /// Things that happen at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tick {
+    Ime,
     Minute,
     Second,
     Stats,
@@ -243,7 +244,7 @@ impl App {
         st.stash = store::load(&file("stash.json"));
         st.screen = store::load(&file("screen.json"));
         st.battery = power::battery();
-        st.claude_ready = crate::install::claude_ready();
+
         st.autostart = crate::install::autostart();
         let to = Services {
             audio: audio::start(link.post(Msg::Sound)),
@@ -313,18 +314,20 @@ impl App {
         };
         a.tidy();
         a.look();
-        a.windows();
         a.build()?;
+        a.windows();
+        a.dirty |= topic::ALL;
         a.take_over();
         // Everything else arrives while the bar is already there.
         wins::watch(a.link.post(Msg::Windows));
         os::privacy::watch(a.link.post(Msg::InUse));
         os::apps::watch(a.link.post(|()| Msg::AppsChanged));
+        a.st.claude_ready = crate::install::claude_ready();
         a.refresh_apps();
         a.wallpaper();
         a.power();
         let now = Instant::now();
-        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
+        for t in [Tick::Ime, Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
             a.at(t, now);
         }
         a.arrived();
@@ -511,6 +514,16 @@ impl App {
 
     fn tick(&mut self, t: Tick) {
         match t {
+            Tick::Ime => {
+                if self.st.cfg.ai.codex {
+                    let mode = crate::ime::current();
+                    if self.st.ime != mode {
+                        self.st.ime = mode;
+                        self.dirty |= topic::LIMITS;
+                    }
+                }
+                self.after(Tick::Ime, if self.st.cfg.ai.codex { 250 } else { 2000 });
+            }
             Tick::Minute => {
                 self.st.now = util::local_now();
                 self.dirty |= topic::CLOCK | topic::AGENDA;

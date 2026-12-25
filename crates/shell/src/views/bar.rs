@@ -369,6 +369,15 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Ai => {
             let mut any = false;
             let cfg = &st.cfg.ai;
+            let badge = |f: &mut Flow| {
+                f.gap(6.0);
+                f.add(26.0, |ui, r| {
+                    let chip = r.center(26.0, 23.0);
+                    ui.p.fill(chip, 9.0, c.accent.alpha(0.22));
+                    ui.p.stroke(chip, 9.0, 1.0, c.rim);
+                    ui.center(st.ime, chip, 14.0, 600, c.text);
+                });
+            };
             if cfg.detail == Detail::Rings && on_bar(st).next().is_some() {
                 // One small thing, quiet until a limit is nearly used up. The rest is a click away.
                 f.x = (f.h - 24.0) / 2.0;
@@ -378,6 +387,9 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                         ui.p.ring(r.cx(), r.cy(), 10.6 - 3.7 * i as f32, 2.3, cfg.shown(v), if v > 0.8 { load_color(&c, v) } else { c.dim }, load_track(&c, v));
                     }
                 });
+                if cfg.codex {
+                    badge(f);
+                }
                 f.x += (f.h - 24.0) / 2.0;
                 return;
             }
@@ -393,11 +405,17 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     f.gap(5.0);
                 }
                 f.sized(&percent(shown), "88%", 13.0, 600, c.text);
+                if p.id == "codex" {
+                    badge(f);
+                }
             }
             if !any {
                 f.icon(g::BOLT, 14.0, c.dim);
                 f.gap(7.0);
                 f.text(tr("AI limits"), 12.5, 400, c.dim);
+            }
+            if cfg.codex && !on_bar(st).any(|(p, _)| p.id == "codex") {
+                badge(f);
             }
         }
         Island::Github => {

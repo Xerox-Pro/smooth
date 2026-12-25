@@ -69,7 +69,12 @@ pub fn look(link: &Link) {
 pub fn fetch(link: &Link, r: Release, trial: bool) {
     let link = link.clone();
     thread("update", move || {
-        let done = bytes(&link, &r).and_then(|b| replace(&exe(), &b, &r, trial));
+        let url = format!("https://api.github.com/repos/{}/releases/tags/v{}", release::EXTENDED, r.version);
+        let done = web::get(&url)
+            .map_err(|e| if web::missing(&e) { tr("Extended build pending").to_string() } else { e.message() })
+            .and_then(|json| release::extended(&json, r.version).ok_or_else(|| tr("Extended build pending").to_string()))
+            .and_then(|build| bytes(&link, &build))
+            .and_then(|b| replace(&exe(), &b, &r, trial));
         link.send(Msg::Updated(done));
     });
 }
