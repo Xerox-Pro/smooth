@@ -319,6 +319,7 @@ impl App {
         a.take_over();
         // Submit the initial frame before enumerating windows or reading integration files.
         let _ = a.settle();
+        a.st.profiles = crate::ime::profiles();
         a.windows();
         a.dirty |= topic::ALL;
         // Everything else arrives while the bar is already there.
@@ -523,16 +524,22 @@ impl App {
     }
 
     fn ime_visible(&self) -> bool {
-        self.st.cfg.ai.codex && self.st.cfg.bar.order.contains(&Island::Ai) && self.visible && !self.game && self.screens.iter().any(|s| s.side == Side::Here)
+        self.st.cfg.bar.order.contains(&Island::Input) && self.visible && !self.game && self.screens.iter().any(|s| s.side == Side::Here)
     }
     fn tick(&mut self, t: Tick) {
         match t {
             Tick::Ime => {
                 if self.ime_visible() {
                     let mode = crate::ime::current();
+                    if let Some(name) = crate::ime::active(&self.st.profiles) {
+                        if self.st.engine != name {
+                            self.st.engine = name;
+                            self.dirty |= topic::INPUT;
+                        }
+                    }
                     if self.st.ime != mode {
                         self.st.ime = mode;
-                        self.dirty |= topic::LIMITS;
+                        self.dirty |= topic::INPUT;
                     }
                     self.after(Tick::Ime, 350);
                 }

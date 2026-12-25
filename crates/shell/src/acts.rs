@@ -45,6 +45,35 @@ impl App {
                 let from = matches!(w, What::Windows(_)).then_some(at.from);
                 self.open(w, Some(at.monitor), from)
             }
+            Act::Toggle(w @ What::Widget(smooth_core::config::Island::Input)) => {
+                if self.is_open(&w, at.monitor) {
+                    self.close(false);
+                } else {
+                    self.st.profiles = crate::ime::profiles();
+                    self.open_soft(w, at.monitor, at.from);
+                }
+            }
+            Act::InputMode(kana) => {
+                self.close(false);
+                if !crate::ime::set_mode(kana) {
+                    self.say(tr("Input method"), tr("That did not work"));
+                }
+                self.after(Tick::Ime, 80);
+            }
+            Act::InputProfile(i) => {
+                let ok = self.st.profiles.get(i).is_some_and(crate::ime::activate);
+                self.close(false);
+                if !ok {
+                    self.say(tr("Input method"), tr("That did not work"));
+                }
+                self.after(Tick::Ime, 100);
+            }
+            Act::Dictionary => {
+                self.close(false);
+                if !crate::ime::dictionary() {
+                    self.say(tr("Microsoft IME user dictionary"), tr("That did not work"));
+                }
+            }
             Act::Toggle(w) => {
                 if self.is_open(&w, at.monitor) && !self.soft {
                     self.close(true)

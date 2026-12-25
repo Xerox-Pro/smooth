@@ -73,10 +73,13 @@ pub fn draw(ui: &mut Ui, i: Island) {
         let a = ui.p.area();
         let s = ui.spot(a, &whole.0, a.h / 2.0, whole.1);
         s.alt = Act::Open(What::Menu(Menu::Bar));
+        if i == Island::Input {
+            s.alt = Act::InputMode(st.ime == "A");
+        }
         s.detail = detail(st, i);
         s.take = st.shot.map(|s| s.id).filter(|_| i == Island::Pill && st.pill() == Pill::Shot);
         // Without words on it, it says them when pointed at.
-        s.tip = (i == Island::Ai && st.cfg.ai.detail == Detail::Rings).then(|| s.detail.clone());
+        s.tip = (i == Island::Input || i == Island::Ai && st.cfg.ai.detail == Detail::Rings).then(|| s.detail.clone());
     }
     island(&mut Flow { ui: Some(ui), sh, c, x: 0.0, h }, st, ctx, i);
 }
@@ -92,6 +95,7 @@ fn detail(st: &State, i: Island) -> String {
             DiskShows::Activity => format!("{}: {} {}", d.letter, percent(d.busy), tr("active")),
         }),
         Island::Network => format!("{} {}, {} {}", tr("Download"), speed(s.down), tr("Upload"), speed(s.up)),
+        Island::Input => format!("{} · {}", st.ime, st.engine),
         Island::Ai => {
             let all: Vec<_> = on_bar(st).map(|(p, w)| format!("{} {}", p.name, percent(st.cfg.ai.shown(w.used / 100.0)))).collect();
             let what = if st.cfg.ai.count == Count::Left && !all.is_empty() { format!("{} ", tr("Left:")) } else { String::new() };
@@ -132,6 +136,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Disk => w("Disks"),
         Island::Network => w("Network"),
         Island::Ai => w("AI limits"),
+        Island::Input => w("Input method"),
         Island::Github => w("GitHub"),
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
@@ -366,18 +371,21 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 f.gap(if glyph == '↓' { 8.0 } else { 0.0 });
             }
         }
+        Island::Input => {
+            f.gap(7.0);
+            f.add(26.0, |ui, r| {
+                let chip = r.center(26.0, 24.0);
+                ui.p.fill(chip, 9.0, c.accent.alpha(0.20));
+                ui.center(st.ime, chip, 14.0, 600, c.text);
+            });
+            f.gap(6.0);
+            let short = crate::ime::short(&st.engine);
+            f.add(56.0, |ui, r| ui.center(short, r, 12.0, 600, c.text));
+            f.gap(9.0);
+        }
         Island::Ai => {
             let mut any = false;
             let cfg = &st.cfg.ai;
-            let badge = |f: &mut Flow| {
-                f.gap(6.0);
-                f.add(26.0, |ui, r| {
-                    let chip = r.center(26.0, 23.0);
-                    ui.p.fill(chip, 9.0, c.accent.alpha(0.22));
-                    ui.p.stroke(chip, 9.0, 1.0, c.rim);
-                    ui.center(st.ime, chip, 14.0, 600, c.text);
-                });
-            };
             if cfg.detail == Detail::Rings && on_bar(st).next().is_some() {
                 // One small thing, quiet until a limit is nearly used up. The rest is a click away.
                 f.x = (f.h - 24.0) / 2.0;
@@ -387,9 +395,6 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                         ui.p.ring(r.cx(), r.cy(), 10.6 - 3.7 * i as f32, 2.3, cfg.shown(v), if v > 0.8 { load_color(&c, v) } else { c.dim }, load_track(&c, v));
                     }
                 });
-                if cfg.codex {
-                    badge(f);
-                }
                 f.x += (f.h - 24.0) / 2.0;
                 return;
             }
@@ -405,17 +410,11 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     f.gap(5.0);
                 }
                 f.sized(&percent(shown), "88%", 13.0, 600, c.text);
-                if p.id == "codex" {
-                    badge(f);
-                }
             }
             if !any {
                 f.icon(g::BOLT, 14.0, c.dim);
                 f.gap(7.0);
                 f.text(tr("AI limits"), 12.5, 400, c.dim);
-            }
-            if cfg.codex && !on_bar(st).any(|(p, _)| p.id == "codex") {
-                badge(f);
             }
         }
         Island::Github => {
