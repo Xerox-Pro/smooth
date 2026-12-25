@@ -32,7 +32,7 @@ pub fn span(d: Duration) -> TimeSpan {
 pub enum Backdrop {
     /// What is behind the window, blurred live by the compositor.
     Live,
-    /// The wallpaper, blurred once. Placed at the origin of the overlay.
+    /// The original wallpaper, sampled through a magnifying lens. Placed at the origin of the overlay.
     Wallpaper(CompositionBrush),
     Solid,
 }
@@ -91,6 +91,7 @@ pub struct Glass {
     pub root: ContainerVisual,
     props: CompositionPropertySet,
     backdrop: SpriteVisual,
+    lens: Vec<SpriteVisual>,
     tint: SpriteVisual,
     shadow: SpriteVisual,
     rim: ShapeVisual,
@@ -144,6 +145,25 @@ impl Glass {
             v.StartAnimation(h!("Size"), &size)?;
             body.Children()?.InsertAtTop(v)?;
         }
+        // Approximate the curved edge with nested, progressively weaker magnification.
+        // Clip the container in screen coordinates so the sampling transform never moves the rim.
+        let mut lens = Vec::new();
+        for (d, zoom) in [(2, 1.135), (5, 1.075), (9, 1.035)] {
+            let band = c.CreateContainerVisual()?;
+            let clip = c.CreateRoundedRectangleGeometry()?;
+            clip.StartAnimation(h!("Offset"), &expr(&HSTRING::from(format!("Vector2(g.px - g.w * g.ax + {d}, g.py - g.h * g.ay + {d})")))?)?;
+            let cut = 2 * d;
+            clip.StartAnimation(h!("Size"), &expr(&HSTRING::from(format!("Vector2(Max(g.w - {cut}, 0), Max(g.h - {cut}, 0))")))?)?;
+            let radius = format!("Max(Min(g.r, g.h / 2) - {d}, 0)");
+            clip.StartAnimation(h!("CornerRadius"), &expr(&HSTRING::from(format!("Vector2({radius}, {radius})")))?)?;
+            band.SetClip(&c.CreateGeometricClipWithGeometry(&clip)?)?;
+            let sample = c.CreateSpriteVisual()?;
+            sample.StartAnimation(h!("CenterPoint"), &expr(h!("Vector3(g.px + g.w * (0.5 - g.ax), g.py + g.h * (0.5 - g.ay), 0)"))?)?;
+            sample.SetScale(Vector3 { X: zoom, Y: zoom, Z: 1.0 })?;
+            band.Children()?.InsertAtTop(&sample)?;
+            body.Children()?.InsertBelow(&band, &tint)?;
+            lens.push(sample);
+        }
         let content = c.CreateContainerVisual()?;
         body.Children()?.InsertAtTop(&content)?;
         let above = c.CreateContainerVisual()?;
@@ -169,6 +189,7 @@ impl Glass {
             root,
             props,
             backdrop,
+            lens,
             tint,
             shadow,
             rim,
@@ -203,6 +224,15 @@ impl Glass {
 
     pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
         let c = &self.gfx.compositor;
+        for sample in &self.lens {
+            if let Backdrop::Wallpaper(b) = &s.backdrop {
+                sample.SetBrush(b)?;
+                sample.SetSize(self.rim.Size()?)?;
+                sample.SetIsVisible(true)?;
+            } else {
+                sample.SetIsVisible(false)?;
+            }
+        }
         match &s.backdrop {
             Backdrop::Live => {
                 if let Ok(behind) = c.CreateHostBackdropBrush() {
@@ -223,7 +253,7 @@ impl Glass {
             let live = matches!(s.backdrop, Backdrop::Live);
             if live {
                 let src = CompositionEffectSourceParameter::Create(h!("below"))?;
-                let brush = c.CreateEffectFactory(&Effect::blur(src.cast::<IGraphicsEffectSource>()?, s.shadow_reach * 0.6))?.CreateBrush()?;
+                let brush = c.CreateEffectFactory(&Effect::blur(src.cast::<IGraphicsEffectSource>()?, 0.0))?.CreateBrush()?;
                 brush.SetSourceParameter(h!("below"), &c.CreateBackdropBrush()?)?;
                 f.SetBrush(&brush)?;
             }
@@ -236,21 +266,29 @@ impl Glass {
             self.backdrop.StopAnimation(h!("Size"))?;
             self.backdrop.SetOffset(Vector3::default())?;
             self.backdrop.SetSize(self.rim.Size()?)?;
+            self.backdrop.StartAnimation(h!("CenterPoint"), &expr(h!("Vector3(g.px + g.w * (0.5 - g.ax), g.py + g.h * (0.5 - g.ay), 0)"))?)?;
+            self.backdrop.SetScale(Vector3 { X: 1.16, Y: 1.22, Z: 1.0 })?;
         } else {
+            self.backdrop.StopAnimation(h!("CenterPoint"))?;
+            self.backdrop.SetScale(Vector3 { X: 1.0, Y: 1.0, Z: 1.0 })?;
             self.backdrop.StartAnimation(h!("Offset"), &expr(h!("Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay, 0)"))?)?;
             self.backdrop.StartAnimation(h!("Size"), &expr(h!("Vector2(g.w, g.h)"))?)?;
         }
         let tint = c.CreateLinearGradientBrush()?;
         tint.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
         tint.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
-        tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(p.tint.0))?)?;
-        tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.tint.1))?)?;
+        tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(p.tint.0.alpha(p.tint.0.a * 0.65)))?)?;
+        tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.tint.1.alpha(p.tint.1.a * 0.61)))?)?;
         self.tint.SetBrush(&tint)?;
 
         let rim = c.CreateLinearGradientBrush()?;
-        rim.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
-        rim.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
+        rim.SetStartPoint(Vector2 { X: 0.25, Y: 0.0 })?;
+        rim.SetEndPoint(Vector2 { X: 0.75, Y: 1.0 })?;
         rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(p.rim))?)?;
+        for (at, a) in [(0.08, 0.86), (0.32, 0.13), (0.64, 0.07), (0.92, 0.68)] {
+            rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(at, ui_color(Color::WHITE.alpha(a)))?)?;
+        }
+
         rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.rim.alpha(p.rim.a * 0.3)))?)?;
         self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?.SetStrokeBrush(&rim)?;
 
@@ -263,6 +301,9 @@ impl Glass {
     pub fn resize_overlay(&self, w: f32, h: f32) -> Result<()> {
         let s = Vector2 { X: w, Y: h };
         self.rim.SetSize(s)?;
+        for sample in &self.lens {
+            sample.SetSize(s)?;
+        }
         self.content.Parent()?.cast::<Visual>()?.SetSize(s)
     }
 

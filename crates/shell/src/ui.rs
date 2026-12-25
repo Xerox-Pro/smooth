@@ -249,8 +249,9 @@ impl<'a, 'p> Ui<'a, 'p> {
             Kind::Normal => (self.c.track, self.c.text),
             Kind::Quiet => (Color::BLACK.alpha(0.0), self.c.dim),
         };
-        let q = (r.h / 2.0).min(14.0);
+        let q = (r.h / 2.0).min(19.0);
         self.p.fill(r, q, bg);
+        self.lens(r, q);
         match glyph {
             Some(gl) if label.is_empty() => self.p.icon(gl, r, 14.0, fg),
             Some(gl) => {
@@ -269,11 +270,18 @@ impl<'a, 'p> Ui<'a, 'p> {
         self.draw_toggle(r, pad, on);
         self.spot(r, label, radius, act).role = Role::Toggle(on);
     }
+    fn lens(&self, r: Rect, q: f32) {
+        let shine = Color::WHITE;
+        self.p.fill_gradient(r, q, &[(0.0, shine.alpha(0.32)), (0.22, shine.alpha(0.06)), (0.64, shine.alpha(0.0)), (0.91, shine.alpha(0.12)), (1.0, shine.alpha(0.29))], false);
+        self.p.stroke(r.inset(0.5, 0.5), q - 0.5, 1.0, self.c.rim);
+    }
     fn draw_toggle(&self, r: Rect, pad: f32, on: bool) {
         let t = rect(r.right() - pad - 42.0, r.cy() - 12.0, 42.0, 24.0);
         self.p.fill(t, 12.0, if on { self.c.accent } else { self.c.track });
+        self.lens(t, 12.0);
         let x = if on { t.right() - 12.0 } else { t.x + 12.0 };
-        self.p.circle(x, t.cy(), 8.5, if on { self.c.on_accent } else { self.c.dim });
+        self.p.circle(x, t.cy(), 9.0, if on { self.c.on_accent } else { self.c.dim });
+        self.lens(rect(x - 9.0, t.cy() - 9.0, 18.0, 18.0), 9.0);
     }
     /// A thick slider with an icon inside.
     pub fn slider(&mut self, r: Rect, value: f32, glyph: Option<char>, label: &str, slide: Slide) {

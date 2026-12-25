@@ -3,6 +3,17 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 
+static JAPANESE: AtomicBool = AtomicBool::new(false);
+pub fn set_japanese(on: bool) {
+    JAPANESE.store(on, Ordering::Relaxed);
+}
+pub fn japanese() -> bool {
+    JAPANESE.load(Ordering::Relaxed)
+}
+fn ja() -> &'static HashMap<&'static str, &'static str> {
+    static T: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
+    T.get_or_init(|| include_str!("ja.txt").lines().filter_map(|l| l.split_once(" = ")).collect())
+}
 static POLISH: AtomicBool = AtomicBool::new(false);
 
 pub fn set_polish(on: bool) {
@@ -18,6 +29,9 @@ fn table() -> &'static HashMap<&'static str, &'static str> {
 }
 
 pub fn tr(en: &'static str) -> &'static str {
+    if japanese() {
+        return ja().get(en).copied().unwrap_or(en);
+    }
     if polish() {
         table().get(en).copied().unwrap_or(en)
     } else {
@@ -30,6 +44,21 @@ pub fn known(en: &str) -> bool {
 
 /// `n` of something, with Polish plural forms: `plural(5, "app", "apps", ["aplikacja", "aplikacje", "aplikacji"])`.
 pub fn plural(n: u64, one: &str, many: &str, pl: [&str; 3]) -> String {
+    if japanese() {
+        return format!(
+            "{n}{}",
+            match one {
+                "window" => " ウィンドウ",
+                "agent waits for you" => " 件のエージェントが応答待ち",
+                "agent at work" => " 件のエージェントが実行中",
+                "day" => "日",
+                "character" => "文字",
+                "account with limits" => " アカウント",
+                "reset left to use" => " 回リセット可能",
+                _ => "件",
+            }
+        );
+    }
     let word = if polish() {
         match (n, n % 10, n % 100) {
             (1, ..) => pl[0],
@@ -52,6 +81,9 @@ const DAYS_PL: [&str; 7] = ["poniedziałek", "wtorek", "środa", "czwartek", "pi
 const SHORT_PL: [&str; 7] = ["pon.", "wt.", "śr.", "czw.", "pt.", "sob.", "niedz."];
 
 pub fn weekday(w: usize) -> &'static str {
+    if japanese() {
+        return ["月曜日", "火曜日", "水曜日", "木曜日", "金曜日", "土曜日", "日曜日"][w % 7];
+    }
     if polish() {
         DAYS_PL[w % 7]
     } else {
@@ -59,6 +91,9 @@ pub fn weekday(w: usize) -> &'static str {
     }
 }
 pub fn weekday_short(w: usize) -> &'static str {
+    if japanese() {
+        return ["月", "火", "水", "木", "金", "土", "日"][w % 7];
+    }
     if polish() {
         SHORT_PL[w % 7]
     } else {
@@ -67,6 +102,9 @@ pub fn weekday_short(w: usize) -> &'static str {
 }
 pub fn month(m: u8) -> &'static str {
     let i = (m.max(1) as usize - 1) % 12;
+    if japanese() {
+        return ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"][i];
+    }
     if polish() {
         MONTHS_PL_NOM[i]
     } else {
@@ -81,6 +119,9 @@ pub fn capital(s: &str) -> String {
 /// `Thursday, December 24` / `czwartek, 24 grudnia`.
 pub fn long_date(d: crate::date::Date) -> String {
     let i = (d.m.max(1) as usize - 1) % 12;
+    if japanese() {
+        return format!("{}{}日（{}）", month(d.m), d.d, weekday_short(d.weekday()));
+    }
     if polish() {
         format!("{}, {} {}", weekday(d.weekday()), d.d, MONTHS_PL[i])
     } else {
@@ -91,6 +132,14 @@ pub fn long_date(d: crate::date::Date) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn japanese_dictionary() {
+        for key in table().keys() {
+            let value = ja()[key];
+            assert!(!value.is_empty());
+            assert_eq!(key.matches("{}").count(), value.matches("{}").count());
+        }
+    }
     #[test]
     fn plurals_and_dates() {
         let p = ["plik", "pliki", "plików"];

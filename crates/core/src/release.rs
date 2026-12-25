@@ -171,7 +171,16 @@ mod tests {
             }],
         });
         change(&mut v);
-        read(&v.to_string())
+        let json = v.to_string();
+        let fork = json.replace(REPO, EXTENDED);
+        if read(&json).is_some() {
+            assert!(extended(&json, Version(0, 3, 0)).is_none());
+            assert!(extended(&fork, Version(0, 3, 1)).is_none());
+            if v["tag_name"] == "v0.3.0" {
+                assert!(extended(&fork, Version(0, 3, 0)).is_some());
+            }
+        }
+        read(&json)
     }
 
     #[test]

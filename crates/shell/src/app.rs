@@ -1084,9 +1084,10 @@ impl App {
     /// Everything about how it looks: language, colours, motion.
     pub fn look(&mut self) {
         let (cfg, sys) = (&self.st.cfg, self.st.look);
+        smooth_core::i18n::set_japanese(matches!(cfg.general.language, Lang::Ja) || (matches!(cfg.general.language, Lang::Auto) && crate::japanese_ui()));
         smooth_core::i18n::set_polish(match cfg.general.language {
             Lang::Auto => sys.polish,
-            Lang::En => false,
+            Lang::En | Lang::Ja => false,
             Lang::Pl => true,
         });
         let dark = match cfg.look.theme {
