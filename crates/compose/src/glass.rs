@@ -32,7 +32,7 @@ pub fn span(d: Duration) -> TimeSpan {
 pub enum Backdrop {
     /// What is behind the window, blurred live by the compositor.
     Live,
-    /// The original wallpaper, sampled through a magnifying lens. Placed at the origin of the overlay.
+    /// The gently softened wallpaper, sampled through a magnifying lens. Placed at the origin of the overlay.
     Wallpaper(CompositionBrush),
     Solid,
 }

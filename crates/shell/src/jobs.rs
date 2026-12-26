@@ -471,7 +471,9 @@ pub fn wallpaper(link: &Link, main: (i32, i32), screens: Vec<(isize, i32, i32, i
                 // One shared texture per screen. Bound decoding and upload costs on older GPUs.
                 let scale = 1280.0 / w.max(h).max(1280) as f32;
                 let size = |n: i32| (n as f32 * scale).round().max(1.0) as u32;
-                let p = os::wallpaper::pixels(&os::wallpaper::current(x + w / 2, y + h / 2), size(w), size(h));
+                let mut p = os::wallpaper::pixels(&os::wallpaper::current(x + w / 2, y + h / 2), size(w), size(h));
+                // Soften detail once on the worker. Every island samples the same texture.
+                p.blur(3);
                 (id, p)
             })
             .collect();
