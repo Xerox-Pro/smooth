@@ -45,7 +45,7 @@ jobs:
           grep -Fx "version = \"${TAG#v}\"" Cargo.toml
           grep -F 'jp-v{}' crates/shell/src/update.rs
           grep -F 'st.ime' crates/shell/src/views/bar.rs
-          grep -F 'self.lens' crates/compose/src/glass.rs
+          grep -F 'Island::Input' crates/shell/src/views/bar.rs
           git bundle create paired.bundle refs/heads/paired
       - run: rustup update stable --no-self-update && rustup default stable
       - run: cargo test --locked --workspace
@@ -76,4 +76,4 @@ jobs:
           git fetch --no-tags ./paired.bundle refs/heads/paired
           git tag "jp-$TAG" FETCH_HEAD
           git push origin "refs/tags/jp-$TAG"
-          gh release create "jp-$TAG" smooth.exe --verify-tag --title "Smooth 日本語版 $TAG" --notes "本家 $TAG 対応。日本語 UI、入力モード表示、ガラス表示と起動処理の改善を含みます。"
+          gh release create "jp-$TAG" smooth.exe --verify-tag --title "Smooth 日本語版 $TAG" --notes "本家 $TAG 対応。日本語 UI、IME 切り替えと起動処理の改善を含みます。"

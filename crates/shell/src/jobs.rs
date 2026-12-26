@@ -459,7 +459,7 @@ fn codex() -> Option<Plan> {
     })
 }
 
-/// `screens`: the ones that need a glass background, as id, x, y, width, height.
+/// `screens`: the ones that need a blurred picture, as id, x, y, width, height.
 pub fn wallpaper(link: &Link, main: (i32, i32), screens: Vec<(isize, i32, i32, i32, i32)>) {
     let link = link.clone();
     thread("wallpaper", move || {
@@ -468,12 +468,8 @@ pub fn wallpaper(link: &Link, main: (i32, i32), screens: Vec<(isize, i32, i32, i
         let blurred = screens
             .into_iter()
             .map(|(id, x, y, w, h)| {
-                // One shared texture per screen. Bound decoding and upload costs on older GPUs.
-                let scale = 1280.0 / w.max(h).max(1280) as f32;
-                let size = |n: i32| (n as f32 * scale).round().max(1.0) as u32;
-                let mut p = os::wallpaper::pixels(&os::wallpaper::current(x + w / 2, y + h / 2), size(w), size(h));
-                // Soften detail once on the worker. Every island samples the same texture.
-                p.blur(3);
+                let mut p = os::wallpaper::pixels(&os::wallpaper::current(x + w / 2, y + h / 2), (w / 8).max(1) as u32, (h / 8).max(1) as u32);
+                p.blur(9);
                 (id, p)
             })
             .collect();

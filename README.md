@@ -1,13 +1,13 @@
 ## Smooth 日本語拡張版
 
-[Windows x64 版を入手](https://github.com/Xerox-Pro/smooth/releases/latest/download/smooth.exe) · [本家](https://github.com/fursonek/smooth) · [ガラス表現の参考](https://github.com/bilalgursen/liquid-glass)
+[Windows x64 版を入手](https://github.com/Xerox-Pro/smooth/releases/latest/download/smooth.exe) · [本家](https://github.com/fursonek/smooth)
 
 - 初回は `smooth.exe --try` でタスクバーを残したまま試せます。日本語環境では自動で日本語になります。手動では Settings → General → Language → 日本語を選んでください。
 - 「設定 → 一般 → ログオン時に自動起動」をオンにします。初回描画をウィンドウ一覧や連携設定の読み込みより先に行います。起動時刻は Windows のスタートアップ制御にも左右されます。
 - 「設定 → バー → アイランド → 入力モードと IME」で入力欄を個別に表示できます。以前の設定を引き継いだ場合はこのスイッチをオンにしてください。AI 使用量とは別に並べ替えられます。
 - 左クリックで「あ　ひらがな」「A　英数字」と、Windows で有効な日本語 IME を選択できます。右クリックで「あ／A」を直接切り替えます。アプリによっては入力欄にフォーカスが必要です。取得できない場合は「–」と表示します。
 - 入力モードの横には IME のアイコンを表示します。ポインターを合わせると正式名を確認できます。ユーザー辞書ボタンは Microsoft IME の辞書ツールを開きます。文字入力の内容は取得しません。
-- 「外観 → 背景 → 壁紙」では、ガラスの下の壁紙を軽くぼかして文字を読みやすくします。ライブでは OS の背景効果が残ります。読みづらい場合は色の濃さを上げてください。
+- 外観は本家の描画を使用します。「外観 → 背景」でライブ、壁紙、単色を選べます。
 
 ### 更新方法
 

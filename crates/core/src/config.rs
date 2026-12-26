@@ -322,7 +322,7 @@ impl Default for Look {
     fn default() -> Self {
         Self {
             theme: Theme::Auto,
-            glass: Glass::Wallpaper,
+            glass: Glass::Live,
             tint: 0.62,
             accent: String::new(),
             font: String::new(),

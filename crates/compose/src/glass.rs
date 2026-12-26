@@ -32,7 +32,7 @@ pub fn span(d: Duration) -> TimeSpan {
 pub enum Backdrop {
     /// What is behind the window, blurred live by the compositor.
     Live,
-    /// The gently softened wallpaper, sampled through a magnifying lens. Placed at the origin of the overlay.
+    /// The wallpaper, blurred once. Placed at the origin of the overlay.
     Wallpaper(CompositionBrush),
     Solid,
 }
@@ -91,7 +91,6 @@ pub struct Glass {
     pub root: ContainerVisual,
     props: CompositionPropertySet,
     backdrop: SpriteVisual,
-    lens: SpriteVisual,
     tint: SpriteVisual,
     shadow: SpriteVisual,
     rim: ShapeVisual,
@@ -145,25 +144,6 @@ impl Glass {
             v.StartAnimation(h!("Size"), &size)?;
             body.Children()?.InsertAtTop(v)?;
         }
-        // Use one inner sample, keeping the magnified strip within four pixels of the rim.
-        // Clip the container in screen coordinates so the sampling transform never moves the rim.
-        let lens = {
-            let (d, zoom) = (4, 1.005);
-            let band = c.CreateContainerVisual()?;
-            let clip = c.CreateRoundedRectangleGeometry()?;
-            clip.StartAnimation(h!("Offset"), &expr(&HSTRING::from(format!("Vector2(g.px - g.w * g.ax + {d}, g.py - g.h * g.ay + {d})")))?)?;
-            let cut = 2 * d;
-            clip.StartAnimation(h!("Size"), &expr(&HSTRING::from(format!("Vector2(Max(g.w - {cut}, 0), Max(g.h - {cut}, 0))")))?)?;
-            let radius = format!("Max(Min(g.r, g.h / 2) - {d}, 0)");
-            clip.StartAnimation(h!("CornerRadius"), &expr(&HSTRING::from(format!("Vector2({radius}, {radius})")))?)?;
-            band.SetClip(&c.CreateGeometricClipWithGeometry(&clip)?)?;
-            let sample = c.CreateSpriteVisual()?;
-            sample.StartAnimation(h!("CenterPoint"), &expr(h!("Vector3(g.px + g.w * (0.5 - g.ax), g.py + g.h * (0.5 - g.ay), 0)"))?)?;
-            sample.SetScale(Vector3 { X: zoom, Y: zoom, Z: 1.0 })?;
-            band.Children()?.InsertAtTop(&sample)?;
-            body.Children()?.InsertBelow(&band, &tint)?;
-            sample
-        };
         let content = c.CreateContainerVisual()?;
         body.Children()?.InsertAtTop(&content)?;
         let above = c.CreateContainerVisual()?;
@@ -189,7 +169,6 @@ impl Glass {
             root,
             props,
             backdrop,
-            lens,
             tint,
             shadow,
             rim,
@@ -224,22 +203,12 @@ impl Glass {
 
     pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
         let c = &self.gfx.compositor;
-        {
-            let sample = &self.lens;
-            if let Backdrop::Wallpaper(b) = &s.backdrop {
-                sample.SetBrush(b)?;
-                sample.SetSize(self.rim.Size()?)?;
-                sample.SetIsVisible(true)?;
-            } else {
-                sample.SetIsVisible(false)?;
-            }
-        }
         match &s.backdrop {
             Backdrop::Live => {
                 if let Ok(behind) = c.CreateHostBackdropBrush() {
                     // Raw blur washes colours out; put some life back.
                     let src = CompositionEffectSourceParameter::Create(h!("behind"))?;
-                    let fx = Effect::saturation(src.cast::<IGraphicsEffectSource>()?, if p.dark { 1.12 } else { 1.06 });
+                    let fx = Effect::saturation(src.cast::<IGraphicsEffectSource>()?, if p.dark { 1.55 } else { 1.35 });
                     let brush = c.CreateEffectFactory(&fx)?.CreateBrush()?;
                     brush.SetSourceParameter(h!("behind"), &behind)?;
                     self.backdrop.SetBrush(&brush)?;
@@ -254,7 +223,7 @@ impl Glass {
             let live = matches!(s.backdrop, Backdrop::Live);
             if live {
                 let src = CompositionEffectSourceParameter::Create(h!("below"))?;
-                let brush = c.CreateEffectFactory(&Effect::blur(src.cast::<IGraphicsEffectSource>()?, 0.0))?.CreateBrush()?;
+                let brush = c.CreateEffectFactory(&Effect::blur(src.cast::<IGraphicsEffectSource>()?, s.shadow_reach * 0.6))?.CreateBrush()?;
                 brush.SetSourceParameter(h!("below"), &c.CreateBackdropBrush()?)?;
                 f.SetBrush(&brush)?;
             }
@@ -267,29 +236,21 @@ impl Glass {
             self.backdrop.StopAnimation(h!("Size"))?;
             self.backdrop.SetOffset(Vector3::default())?;
             self.backdrop.SetSize(self.rim.Size()?)?;
-            self.backdrop.StartAnimation(h!("CenterPoint"), &expr(h!("Vector3(g.px + g.w * (0.5 - g.ax), g.py + g.h * (0.5 - g.ay), 0)"))?)?;
-            self.backdrop.SetScale(Vector3 { X: 1.045, Y: 1.055, Z: 1.0 })?;
         } else {
-            self.backdrop.StopAnimation(h!("CenterPoint"))?;
-            self.backdrop.SetScale(Vector3 { X: 1.0, Y: 1.0, Z: 1.0 })?;
             self.backdrop.StartAnimation(h!("Offset"), &expr(h!("Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay, 0)"))?)?;
             self.backdrop.StartAnimation(h!("Size"), &expr(h!("Vector2(g.w, g.h)"))?)?;
         }
         let tint = c.CreateLinearGradientBrush()?;
         tint.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
         tint.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
-        tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(p.tint.0.alpha(p.tint.0.a * 0.82)))?)?;
-        tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.tint.1.alpha(p.tint.1.a * 0.77)))?)?;
+        tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(p.tint.0))?)?;
+        tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.tint.1))?)?;
         self.tint.SetBrush(&tint)?;
 
         let rim = c.CreateLinearGradientBrush()?;
-        rim.SetStartPoint(Vector2 { X: 0.25, Y: 0.0 })?;
-        rim.SetEndPoint(Vector2 { X: 0.75, Y: 1.0 })?;
+        rim.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
+        rim.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
         rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(p.rim))?)?;
-        for (at, a) in [(0.08, 0.38), (0.32, 0.08), (0.64, 0.04), (0.92, 0.23)] {
-            rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(at, ui_color(Color::WHITE.alpha(a)))?)?;
-        }
-
         rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.rim.alpha(p.rim.a * 0.3)))?)?;
         self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?.SetStrokeBrush(&rim)?;
 
@@ -302,7 +263,6 @@ impl Glass {
     pub fn resize_overlay(&self, w: f32, h: f32) -> Result<()> {
         let s = Vector2 { X: w, Y: h };
         self.rim.SetSize(s)?;
-        self.lens.SetSize(s)?;
         self.content.Parent()?.cast::<Visual>()?.SetSize(s)
     }
 
@@ -412,16 +372,6 @@ impl Glass {
         fade(&self.root, Some(0.0), 1.0, time, Duration::ZERO)?;
         zoom(&self.root, Some(0.93), 1.0, time)
     }
-    pub fn absorb(&self, to: (f32, f32), time: Duration) -> Result<()> {
-        if time.is_zero() || !self.visible() {
-            return self.hide();
-        }
-        let r = self.shape(Instant::now()).rect;
-        drain(&self.root, r, to, time)?;
-        self.visible.set(false);
-        self.fade_until.set(Some(Instant::now() + time));
-        Ok(())
-    }
     pub fn pop_out(&self, time: Duration) -> Result<()> {
         if time.is_zero() || !self.visible() {
             return self.hide();
@@ -442,38 +392,6 @@ impl Glass {
             other => Ok(other),
         }
     }
-}
-
-/// Pull the near edge first, thin out into a neck, then spread briefly at contact.
-/// Coordinates are physical pixels in the parent overlay.
-pub fn drain(root: &ContainerVisual, r: Rect, to: (f32, f32), time: Duration) -> Result<()> {
-    let c = root.Compositor()?;
-    root.SetCenterPoint(Vector3 { X: r.cx(), Y: r.cy(), Z: 0.0 })?;
-    let dx = to.0 - r.cx();
-    let dy = to.1 - r.cy();
-    let w = r.w.max(1.0);
-    let h = r.h.max(1.0);
-    let neck = (19.0 / w).min(0.25);
-    let drop = (16.0 / h).min(0.4);
-    let stretch = (dy.abs() / h).min(1.4);
-    let frames = [
-        (0.0, [1.0, 1.0, 0.0, 0.0, 1.0]),
-        (0.16, [0.94, 1.0 + 0.05 * stretch, dx * 0.035, dy * 0.045, 1.0]),
-        (0.40, [0.57, 0.81 + 0.16 * stretch, dx * 0.30, dy * 0.28, 0.94]),
-        (0.65, [0.16, 0.38 + 0.14 * stretch, dx * 0.78, dy * 0.69, 0.83]),
-        (0.81, [neck, drop * 1.9, dx * 0.96, dy * 0.93, 0.65]),
-        (0.91, [neck * 1.6, drop * 0.68, dx, dy, 0.42]),
-        (1.0, [neck * 0.7, drop * 0.35, dx, dy, 0.0]),
-    ];
-    for (i, key) in [h!("Scale.X"), h!("Scale.Y"), h!("Offset.X"), h!("Offset.Y"), h!("Opacity")].iter().enumerate() {
-        let a = c.CreateScalarKeyFrameAnimation()?;
-        for (t, values) in &frames {
-            a.InsertKeyFrame(*t, values[i])?;
-        }
-        a.SetDuration(span(time))?;
-        root.StartAnimation(key, &a)?;
-    }
-    Ok(())
 }
 
 /// Run one number on a spring in the compositor, starting from where it is and how fast it moves.

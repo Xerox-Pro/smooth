@@ -490,14 +490,14 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     (st.now, st.day) = (day.at(16 * 60 + 29), day);
     st.user = "Ada Nowak".into();
     let picture = match wall {
-        Some(f) => os::image::load(f, 4096).ok(),
+        Some(f) => os::image::load(f, if accent.is_some() { 4096 } else { 480 }).ok(),
         None => None,
     };
     if let (None, Some(a)) = (&picture, accent) {
         st.accent = a;
         st.cfg.bar.order.retain(|i| *i != Island::Wallpaper);
     }
-    if let Some(p) = picture {
+    if let Some(mut p) = picture {
         match accent {
             Some(a) => {
                 st.accent = a;
@@ -505,6 +505,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
             }
             None => {
                 st.accent = smooth_core::color::accent(&p.rgba()).unwrap_or(st.accent);
+                p.blur(9);
             }
         }
         st.wallpaper = Some(Bitmap::new(p.w, p.h, p.bgra));

@@ -6,7 +6,6 @@ use crate::surface::{px, Cx, Place, Surface};
 use crate::ui::{Ctx, Spot};
 use crate::views;
 use crate::win;
-use smooth_compose::genie::Genie;
 use smooth_compose::parts::{Frame, Lens};
 use smooth_compose::play::{Away, Carrier, Held, Touch};
 use smooth_compose::{Backdrop, Bitmap, Gfx, GlassStyle, Layer, Thumbs};
@@ -129,16 +128,7 @@ pub enum Slot {
     Bar(Island),
 }
 
-struct Fold {
-    effect: Genie,
-    // Keep the detached panel and all of its brush resources alive until landing.
-    _panel: Option<Surface>,
-    target: Island,
-    motion: Motion,
-}
-
 pub struct Overlay {
-    folds: Vec<Fold>,
     pub m: Monitor,
     pub scale: f32,
     pub ctx: Ctx,
@@ -231,7 +221,6 @@ impl Overlay {
             cargo: None,
             target: None,
             leaving: vec![],
-            folds: vec![],
             fading_drags: vec![],
             shot_flight: None,
             held: None,
@@ -345,27 +334,6 @@ impl Overlay {
                     let (_, mut s) = old.remove(k);
                     let held = shown.held.is_some_and(|h| h.0 == *i);
                     let opens = matches!(s.what, What::Island(_)) && !matches!(what, What::Island(_));
-                    // Expanded home/quick panels occupy the bar's own visual. Leave the
-                    // small island underneath, then bend the old content into it.
-                    if !held && !unseen && !motion.reduced && self.folds.len() < 3 && !matches!(s.what, What::Island(_)) && matches!(what, What::Island(_)) && self.side.shows(*i) {
-                        let from = s.glass.shape(Instant::now()).rect;
-                        let to = px(*r, self.scale).center_point();
-                        if let Some((_, carrier)) = self.carriers.iter_mut().find(|v| v.0 == *i) {
-                            if let Ok(effect) = Genie::panel(&s.glass.root, from, to, motion.popover().mul_f32(2.65)) {
-                                let replacement = Surface::new(&cx, &self.style, size, &what, *r, edge)?;
-                                replacement.glass.show()?;
-                                let new_carrier = Carrier::new(&self.gfx, &replacement.glass)?;
-                                self.bars.Children()?.InsertAbove(&new_carrier.visual, &carrier.visual)?;
-                                self.bars.Children()?.Remove(&carrier.visual)?;
-                                carrier.visual.Children()?.Remove(&s.glass.root)?;
-                                *carrier = new_carrier;
-                                self.panels.Children()?.InsertAtTop(&effect.root)?;
-                                self.folds.push(Fold { effect, _panel: Some(s), target: *i, motion });
-                                self.bar.push((*i, replacement));
-                                continue;
-                            }
-                        }
-                    }
                     // Growing swings a little, going back does not.
                     let spring = match panel {
                         _ if held || unseen => None,
@@ -449,28 +417,7 @@ impl Overlay {
                 }
                 (Some(_), None) => {
                     let s = slot.take().unwrap();
-                    let dest = match &s.what {
-                        What::Widget(i) => Some(*i),
-                        What::Settings(_) | What::Welcome(_) | What::Weather => Some(Island::Pill),
-                        w => panel_owner(w),
-                    };
-                    if let Some((target, r)) = dest.and_then(|id| places.iter().find(|(i, _)| *i == id)) {
-                        let to = px(*r, self.scale).center_point();
-                        let from = s.glass.shape(Instant::now()).rect;
-                        if !motion.reduced && self.folds.len() < 3 {
-                            let time = motion.popover().mul_f32(if from.h < 120.0 { 2.0 } else { 2.8 });
-                            if let Ok(effect) = Genie::panel(&s.glass.root, from, to, time) {
-                                let panels = self.panels.Children()?;
-                                panels.InsertAbove(&effect.root, &s.glass.root)?;
-                                panels.Remove(&s.glass.root)?;
-                                self.folds.push(Fold { effect, _panel: Some(s), target: *target, motion });
-                                continue;
-                            }
-                        }
-                        s.glass.absorb(to, motion.popover().mul_f32(1.85))?;
-                    } else {
-                        s.glass.pop_out(motion.popover().mul_f32(0.8))?;
-                    }
+                    s.glass.pop_out(motion.popover().mul_f32(0.8))?;
                     self.leaving.push((s, None));
                 }
                 (None, None) => {}
@@ -490,61 +437,6 @@ impl Overlay {
         let (w, h) = views::widgets::PREVIEW;
         let r = rect(x - c.grip.0, y - c.grip.1, w, h);
         (r.right() > 0.0 && r.x < self.ctx.w && r.bottom() > 0.0 && r.y < self.ctx.h).then_some(r)
-    }
-    // The window has already gone. Keep only its last bounds, never its pixels.
-    pub fn absorb_window(&mut self, st: &State, source: Rect, id: &str, motion: Motion) -> Result<()> {
-        let time = motion.popover().mul_f32(2.95);
-        if time.is_zero() || self.side != Side::Here || self.fading_drags.len() + self.folds.len() >= 3 {
-            return Ok(());
-        }
-        let Some((_, apps)) = self.bar.iter().find(|(i, _)| *i == Island::Apps) else { return Ok(()) };
-        let tasks = st.tasks_on(self.m.id);
-        let Some(index) = tasks.iter().take(self.ctx.apps).position(|t| t.id == id) else { return Ok(()) };
-        let x = apps.rect.x + 5.0 + views::bar::SLOT * (index as f32 + 1.5);
-        let to = (x * self.scale, apps.rect.cy() * self.scale);
-        let size = (self.m.w as f32, self.m.h as f32);
-        let left = (source.x - self.m.x as f32).max(0.0);
-        let top = (source.y - self.m.y as f32).max(0.0);
-        let r = rect(left, top, (source.right() - self.m.x as f32).min(size.0) - left, (source.bottom() - self.m.y as f32).min(size.1) - top);
-        if r.w < 48.0 || r.h < 40.0 {
-            return Ok(());
-        }
-        // A closed HWND has no content to sample. Make a small translucent proxy
-        // from its last bounds and cached icon, independent of native window size.
-        let proxy = || -> Result<Genie> {
-            let k = (640.0 / r.w.max(r.h)).min(1.0);
-            let w = (r.w * k).ceil();
-            let h = (r.h * k).ceil();
-            let canvas = self.gfx.layer()?;
-            let icon = st.icon(st.cfg.bar.icons.get(id).map_or(id, String::as_str));
-            let tint = st.pal.accent;
-            canvas.paint(w, h, 1.0, |p| {
-                let area = p.area().inset(1.0, 1.0);
-                let round = (18.0 * k).max(5.0).min(area.h.min(area.w) * 0.5);
-                p.fill_gradient(area, round, &[(0.0, st.pal.solid.alpha(0.46)), (0.55, tint.alpha(0.20)), (1.0, tint.alpha(0.36))], false);
-                p.stroke(area, round, 1.0, st.pal.rim.alpha(0.72));
-                if let Some(icon) = icon {
-                    let side = (w.min(h) * 0.26).min(48.0);
-                    p.image_fit(&icon, area.center(side, side), 0.94);
-                }
-            })?;
-            Genie::new(&self.gfx.compositor, &canvas.brush().Surface()?, windows_numerics::Vector2 { X: w, Y: h }, r, to, time)
-        };
-        if let Ok(effect) = proxy() {
-            self.panels.Children()?.InsertAtBottom(&effect.root)?;
-            self.folds.push(Fold { effect, _panel: None, target: Island::Apps, motion });
-            return Ok(());
-        }
-        let body = self.gfx.compositor.CreateContainerVisual()?;
-        for (line, color) in [(0.0, st.pal.accent.alpha(0.12)), (1.6 * self.scale, st.pal.accent.alpha(0.68))] {
-            let f = Frame::new(&self.gfx, size, line, color)?;
-            f.go(r, 22.0 * self.scale, None, Duration::ZERO)?;
-            body.Children()?.InsertAtTop(&f.visual)?;
-        }
-        smooth_compose::glass::drain(&body, r, to, time)?;
-        self.panels.Children()?.InsertAtBottom(&body)?;
-        self.fading_drags.push((body, Instant::now() + time));
-        Ok(())
     }
     pub fn concerns(&self, c: &Cargo) -> bool {
         c.to.is_some_and(|l| l.monitor == self.m.id) || self.card(c).is_some()
@@ -937,19 +829,6 @@ impl Overlay {
             self.thumbs.show(&list, 9.0 * self.scale);
         }
         soon(self.thumbs_at);
-        let mut i = 0;
-        while i < self.folds.len() {
-            if let Ok(Some(at)) = self.folds[i].effect.tick(now) {
-                soon(Some(at));
-                i += 1;
-            } else {
-                let fold = self.folds.swap_remove(i);
-                let _ = self.panels.Children().and_then(|k| k.Remove(&fold.effect.root));
-                if self.surface(Slot::Bar(fold.target)).is_some_and(|s| matches!(s.what, What::Island(_))) {
-                    self.land(fold.target, fold.motion);
-                }
-            }
-        }
         let panels = &self.panels;
         self.fading_drags.retain(|(v, t)| {
             if now >= *t {
