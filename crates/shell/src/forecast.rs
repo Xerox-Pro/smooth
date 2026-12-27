@@ -52,16 +52,23 @@ fn parse(d: &Value) -> Option<Forecast> {
         Some(n) => format!("{level}   ·   Tibo シグナル {n}/100"),
         None => level.to_string(),
     };
+    let signal = if let Some(n) = d.pointer("/probabilities/signal_percent").and_then(Value::as_u64).filter(|n| *n <= 100 && s.is_object()) {
+        format!("{level}  ·  Tibo 発言からの推定 {n}%")
+    } else {
+        signal
+    };
     let target = if announced { s["window"]["target_at"].as_str().and_then(stamp).or_else(|| deadline(s["tweet_id"].as_str()?)) } else { None };
     let item = if s.is_object() { s } else { &d["latest_alert"] };
     let post = item["summary"].as_str().unwrap_or("").split("https://").next()?.split_whitespace().collect::<Vec<_>>().join(" ");
     let url = item["url"].as_str().filter(|v| v.starts_with("https://x.com/thsottiaux/status/")).unwrap_or(SITE).to_owned();
     Some(Forecast { odds, signal, target, post, url, updated: stamp(d["updated_at"].as_str()?)? })
 }
+pub fn fetch() -> Option<Forecast> {
+    web::get("https://codex-reset.com/api/forecast?tz=Asia%2FTokyo&lang=ja").ok().and_then(|s| serde_json::from_str(&s).ok()).and_then(|d| parse(&d))
+}
 pub fn load(link: crate::jobs::Link) {
     util::thread("codex-forecast", move || {
-        let data = web::get("https://codex-reset.com/api/forecast?tz=Asia%2FTokyo&lang=ja").ok().and_then(|s| serde_json::from_str(&s).ok()).and_then(|d| parse(&d));
-        link.send(crate::jobs::Msg::Forecast(data));
+        link.send(crate::jobs::Msg::Forecast(fetch()));
     });
 }
 pub fn jst(t: i64) -> String {

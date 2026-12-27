@@ -550,7 +550,9 @@ pub fn chime(app: &str) {
     if reg_u32(USER, &key, "SoundFile") == Some(0) || reg_u32(USER, &key, "Enabled") == Some(0) {
         return;
     }
-    let custom = reg_text(USER, &key, "SoundFile").filter(|s| s.to_lowercase().ends_with(".wav") && s.as_bytes().get(1) == Some(&b':'));
+    let custom = reg_text(USER, &key, "SoundFile")
+        .or_else(|| reg_text(USER, r"AppEvents\Schemes\Apps\.Default\Notification.Default\.Current", ""))
+        .filter(|s| s.to_lowercase().ends_with(".wav") && s.as_bytes().get(1) == Some(&b':'));
     let flags = if custom.is_some() { 0x20000 } else { 0x10000 };
     let name: Vec<_> = custom.as_deref().unwrap_or("Notification.Default").encode_utf16().chain([0]).collect();
     unsafe {
