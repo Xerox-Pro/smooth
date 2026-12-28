@@ -363,9 +363,10 @@ fn limits(ui: &mut Ui, mut a: Rect) {
             };
             ui.text(&when, clock, 12.0, 500, ink);
             if !d.post.is_empty() {
-                let quote = format!("@Tibo  >  {}", d.post);
+                let source = if d.url == SITE { "NEWS" } else { "@Tibo" };
+                let quote = format!("{source}  >  {}", d.post);
                 ui.para(&quote, q, 11.5, muted);
-                ui.spot(q, "Tibo", 8.0, Act::Url(d.url.clone())).tip = Some(quote);
+                ui.spot(q, source, 8.0, Act::Url(d.url.clone())).tip = Some(quote);
             }
         } else {
             ui.center(if st.failed_forecast { "予測を取得できませんでした" } else { "予測を取得中…" }, q, 13.0, 400, muted);
