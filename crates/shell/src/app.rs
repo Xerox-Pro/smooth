@@ -1911,9 +1911,6 @@ impl App {
         if self.st.cfg.alerts.agents != Agents::Off && self.st.t3().is_some_and(|a| a.id == self.st.sender(&n)) {
             return;
         }
-        if self.st.cfg.alerts.in_pill && !self.quiet() && util::now().abs_diff(n.at) < 30 {
-            crate::jobs::chime(&n.aumid);
-        }
         let secs = Duration::from_secs(self.st.cfg.alerts.seconds as u64);
         if self.st.cfg.alerts.codes {
             if let Some(d) = smooth_core::codes::find(&format!("{}\n{}", n.title, n.body)) {

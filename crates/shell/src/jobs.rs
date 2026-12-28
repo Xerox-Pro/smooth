@@ -538,24 +538,3 @@ pub fn choose_icon(link: &Link, id: String) {
         }
     });
 }
-
-pub fn chime(app: &str) {
-    use smooth_platform::util::{reg_text, reg_u32};
-    use windows::Win32::System::Registry::HKEY_CURRENT_USER as USER;
-    #[link(name = "winmm")]
-    extern "system" {
-        fn PlaySoundW(name: *const u16, module: isize, flags: u32) -> i32;
-    }
-    let key = format!(r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\{app}");
-    if reg_u32(USER, &key, "SoundFile") == Some(0) || reg_u32(USER, &key, "Enabled") == Some(0) {
-        return;
-    }
-    let custom = reg_text(USER, &key, "SoundFile")
-        .or_else(|| reg_text(USER, r"AppEvents\Schemes\Apps\.Default\Notification.Default\.Current", ""))
-        .filter(|s| s.to_lowercase().ends_with(".wav") && s.as_bytes().get(1) == Some(&b':'));
-    let flags = if custom.is_some() { 0x20000 } else { 0x10000 };
-    let name: Vec<_> = custom.as_deref().unwrap_or("Notification.Default").encode_utf16().chain([0]).collect();
-    unsafe {
-        PlaySoundW(name.as_ptr(), 0, flags | 0x200000 | 3);
-    }
-}

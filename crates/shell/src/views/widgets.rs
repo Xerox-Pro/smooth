@@ -331,31 +331,44 @@ fn limits(ui: &mut Ui, mut a: Rect) {
     if st.cfg.ai.codex {
         use crate::forecast::{jst, SITE};
         let card = a.cut_top(156.0).inset(0.0, 4.0);
-        ui.card(card);
+        use smooth_core::color::rgb;
+        let neon = rgb(0x68ffb0);
+        let ink = rgb(0xd3f9e7);
+        let muted = rgb(0x98bfb3);
+        ui.p.fill(card, 12.0, rgb(0x245044));
+        ui.p.fill(card.inset(1.0, 1.0), 11.0, rgb(0x071410));
+        ui.p.fill(rect(card.x + 1.0, card.y + 17.0, 3.0, 19.0), 1.5, neon);
         let mut q = card.inset(14.0, 9.0);
         let head = q.cut_top(24.0);
-        ui.text("臨時リセット予測", head, 13.0, 600, ui.c.text);
-        ui.right("codex-reset.com  ↗", head, 11.5, 500, ui.c.dim);
+        ui.text(">_ RESET  //  臨時リセット予測", head, 12.0, 600, neon);
+        ui.right("codex-reset.com  ↗", head, 11.5, 500, muted);
         ui.spot(head, "Codex Reset", 10.0, Act::Url(SITE.into()));
         if let Some(d) = &st.forecast {
+            ui.p.fill(rect(q.x, q.y, q.w, 1.0), 0.0, rgb(0x234238));
             let line = q.cut_top(25.0);
-            ui.text(&d.odds, line, 15.0, 600, ui.c.accent);
+            ui.text(&d.odds, line, 15.0, 600, neon);
             let status = if st.failed_forecast { "取得失敗・前回値".into() } else { format!("{} 更新", jst(d.updated)) };
-            ui.right(&status, line, 10.5, 400, ui.c.dim);
-            ui.text(&d.signal, q.cut_top(23.0), 13.0, 600, ui.c.text);
+            ui.right(&status, line, 10.5, 400, if st.failed_forecast { rgb(0xffbe72) } else { muted });
+            ui.text(&d.signal, q.cut_top(23.0), 13.0, 600, ink);
+            let clock = q.cut_top(24.0);
+            ui.p.fill(clock, 4.0, rgb(0x103127));
+            let clock = clock.inset(7.0, 0.0);
             let when = match d.target {
-                Some(t) if t > utc(st) => format!("目標 {} JST   ·   あと {}", jst(t), smooth_core::date::countdown(t - utc(st))),
+                Some(t) if t > utc(st) => {
+                    ui.right(&format!("T- {}", smooth_core::date::countdown(t - utc(st))), clock, 16.0, 700, neon);
+                    format!("目標 {} JST", jst(t))
+                }
                 Some(_) => "予告時刻を経過 · 実施は未確認".into(),
                 None => "予告時刻なし".into(),
             };
-            ui.text(&when, q.cut_top(24.0), 13.0, 500, ui.c.text);
+            ui.text(&when, clock, 12.0, 500, ink);
             if !d.post.is_empty() {
-                let quote = format!("Tibo  ·  {}", d.post);
-                ui.para(&quote, q, 11.5, ui.c.dim);
+                let quote = format!("@Tibo  >  {}", d.post);
+                ui.para(&quote, q, 11.5, muted);
                 ui.spot(q, "Tibo", 8.0, Act::Url(d.url.clone())).tip = Some(quote);
             }
         } else {
-            ui.center(if st.failed_forecast { "予測を取得できませんでした" } else { "予測を取得中…" }, q, 13.0, 400, ui.c.dim);
+            ui.center(if st.failed_forecast { "予測を取得できませんでした" } else { "予測を取得中…" }, q, 13.0, 400, muted);
         }
     }
     if plans(st).next().is_none() {
